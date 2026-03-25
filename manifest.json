@@ -1,20 +1,20 @@
 {
-  "name": "Jenys Nails",
-  "short_name": "Jenys",
+  "name": " DeyanNails",
+  "short_name": " DeyanNails",
   "description": "Uñas y belleza - Tu espacio de cuidado personal",
-  "start_url": "/jenisnails/",
-  "scope": "/jenisnails/",
+  "start_url": "/deyannails/",
+  "scope": "/deyannails/",
   "display": "standalone",
   "background_color": "#ec4899",
   "theme_color": "#ec4899",
   "icons": [
     {
-      "src": "/jenisnails/icons/icon-192x192.png",
+      "src": "/deyannails/icons/icon-192x192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/jenisnails/icons/icon-512x512.png",
+      "src": "/deyannails/icons/icon-512x512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
