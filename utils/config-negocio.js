@@ -27,19 +27,84 @@ let configCache = null;
 let ultimaActualizacion = 0;
 const CACHE_DURATION = 2 * 60 * 1000; // 2 minutos
 
+function hexToRgbParts(hex, fallback = '236 72 153') {
+    const limpio = String(hex || '').replace('#', '').trim();
+    if (!/^[0-9a-fA-F]{6}$/.test(limpio)) return fallback;
+    const r = parseInt(limpio.slice(0, 2), 16);
+    const g = parseInt(limpio.slice(2, 4), 16);
+    const b = parseInt(limpio.slice(4, 6), 16);
+    return `${r} ${g} ${b}`;
+}
+
+function normalizarHexColor(hex, fallback = '#ec4899') {
+    const limpio = String(hex || '').replace('#', '').trim();
+    return /^[0-9a-fA-F]{6}$/.test(limpio) ? `#${limpio}` : fallback;
+}
+
+function getRgbFromHex(hex) {
+    const limpio = normalizarHexColor(hex).replace('#', '');
+    return {
+        r: parseInt(limpio.slice(0, 2), 16),
+        g: parseInt(limpio.slice(2, 4), 16),
+        b: parseInt(limpio.slice(4, 6), 16)
+    };
+}
+
+function getLuminancia(hex) {
+    const { r, g, b } = getRgbFromHex(hex);
+    const canal = value => {
+        const v = value / 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * canal(r) + 0.7152 * canal(g) + 0.0722 * canal(b);
+}
+
+function oscurecerHex(hex, factor = 0.55) {
+    const { r, g, b } = getRgbFromHex(hex);
+    const toHex = value => Math.max(0, Math.min(255, Math.round(value * factor))).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function asegurarColorVisible(hex, fallback = '#c0266f') {
+    const color = normalizarHexColor(hex, fallback);
+    return getLuminancia(color) > 0.72 ? oscurecerHex(color, 0.45) : color;
+}
+
+function aplicarTemaNegocio(config = {}) {
+    const primarioOriginal = normalizarHexColor(config.color_primario, '#ec4899');
+    const secundarioOriginal = normalizarHexColor(config.color_secundario, '#f9a8d4');
+    const primario = asegurarColorVisible(primarioOriginal, '#c0266f');
+    const secundario = getLuminancia(secundarioOriginal) > 0.86 ? '#f9a8d4' : secundarioOriginal;
+    const primarioRgb = hexToRgbParts(primario);
+    const secundarioRgb = hexToRgbParts(secundario, '249 168 212');
+    const root = document.documentElement;
+
+    root.style.setProperty('--brand-primary', primario);
+    root.style.setProperty('--brand-secondary', secundario);
+    root.style.setProperty('--brand-primary-original', primarioOriginal);
+    root.style.setProperty('--brand-secondary-original', secundarioOriginal);
+    root.style.setProperty('--brand-primary-rgb', primarioRgb);
+    root.style.setProperty('--brand-secondary-rgb', secundarioRgb);
+    const secundarioRgbCss = secundarioRgb.split(' ').join(', ');
+    root.style.setProperty('--brand-soft', `rgba(${secundarioRgbCss}, 0.20)`);
+    root.style.setProperty('--brand-surface', `rgba(${secundarioRgbCss}, 0.12)`);
+    root.style.setProperty('--brand-surface-strong', `rgba(${secundarioRgbCss}, 0.28)`);
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute('content', primario);
+}
+
+window.aplicarTemaNegocio = aplicarTemaNegocio;
+
 /**
- * Obtiene el negocio_id del localStorage o usa el ID por defecto
+ * Obtiene el negocio_id propio de este cliente.
  */
 function getNegocioId() {
-    // 1. Prioridad: lo que haya en localStorage (cuando el admin se loguea)
     const localId = localStorage.getItem('negocioId');
-    if (localId) {
-        console.log('📌 Usando negocioId de localStorage:', localId);
-        return localId;
+    if (localId !== NEGOCIO_ID_POR_DEFECTO) {
+        localStorage.setItem('negocioId', NEGOCIO_ID_POR_DEFECTO);
     }
-    
-    // 2. Si no, usar el ID por defecto
-    console.log('📌 Usando negocioId por defecto (quemado en código):', NEGOCIO_ID_POR_DEFECTO);
+    console.log('📌 Usando negocioId del cliente:', NEGOCIO_ID_POR_DEFECTO);
     return NEGOCIO_ID_POR_DEFECTO;
 }
 
@@ -56,6 +121,7 @@ window.cargarConfiguracionNegocio = async function(forceRefresh = false) {
     // Usar caché si no se fuerza refresco
     if (!forceRefresh && configCache && (Date.now() - ultimaActualizacion) < CACHE_DURATION) {
         console.log('📦 Usando cache de configuración');
+        aplicarTemaNegocio(configCache);
         return configCache;
     }
 
@@ -87,6 +153,10 @@ window.cargarConfiguracionNegocio = async function(forceRefresh = false) {
         ultimaActualizacion = Date.now();
         
         if (configCache) {
+            if (window.setCodigoPaisTelefono) {
+                window.setCodigoPaisTelefono(configCache.codigo_pais || configCache.codigo_pais_telefono || '53');
+            }
+            aplicarTemaNegocio(configCache);
             console.log('✅ Configuración cargada:');
             console.log('   - Nombre:', configCache.nombre);
             console.log('   - Teléfono:', configCache.telefono);
@@ -125,6 +195,11 @@ window.getNombreNegocio = async function() {
 window.getTelefonoDuenno = async function() {
     const config = await window.cargarConfiguracionNegocio();
     return config?.telefono || '54320549';
+};
+
+window.getCodigoPaisNegocio = async function() {
+    const config = await window.cargarConfiguracionNegocio();
+    return window.getCodigoPaisTelefono ? window.getCodigoPaisTelefono(config) : (config?.codigo_pais || '53');
 };
 
 /**
